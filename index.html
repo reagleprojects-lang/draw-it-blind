@@ -16,7 +16,9 @@
 
 <dialog id="installHelp" class="dialog"><h2>Install Draw It Blind</h2><p>Android Chrome: open the menu and choose Install app or Add to Home screen. iPhone Safari: tap Share, then Add to Home Screen.</p><form method="dialog"><button>Back to drawing</button></form></dialog><script>'use strict';
 const starter=['A penguin carrying a wedding cake','A horse on roller skates','A frog wearing a crown','A shark in a bathtub','A cat driving a tractor','A nervous T. rex','A pigeon stealing chips','A sheep in sunglasses','An octopus playing the drums','A sausage dog in a superhero cape'];
-const prompts=starter;
+const animals=['A raccoon','A lobster','A sloth','A hedgehog','A rabbit','A goat','A giraffe','A walrus','A goose','A squirrel'];
+const twists=['on a skateboard','trying to fold a map','balancing pancakes','escaping in a shopping trolley','under a tiny umbrella','wearing enormous wellies','playing air guitar','stuck in a teacup','jumping over a fence'];
+const prompts=[...starter,...animals.flatMap(a=>twists.map(t=>a+' '+t))];
 const $=x=>document.getElementById(x), pad=$('pad'), ctx=pad.getContext('2d');
 const date=()=>new Date().toLocaleDateString('en-CA');
 function read(k, fallback){try{return JSON.parse(localStorage.getItem('dib-'+k))??fallback}catch{return fallback}}
@@ -24,12 +26,15 @@ function write(k,v){try{localStorage.setItem('dib-'+k,JSON.stringify(v))}catch{}
 let day=read('day',{}); if(day.date!==date()||!Array.isArray(day.ids))day={date:date(),ids:[]};
 const q=new URLSearchParams(location.search);
 let idx=q.has('p') && /^\d{1,3}$/.test(q.get('p')) && +q.get('p')<prompts.length ? +q.get('p'):null;
-let friend=idx!==null, points=[], pointer=null, revealed=false, shareURL='', shareFile=null;
+const incoming=new URLSearchParams(location.hash.slice(1)).get("prompt");
+const custom=incoming && [...incoming.trim()].length<=70 && !/[\u0000-\u001f\u007f]/u.test(incoming) ? incoming.trim():null;
+let friend=idx!==null || !!custom, points=[], pointer=null, revealed=false, shareURL='', shareFile=null;
 const note=s=>{$('status').textContent=s};
 function pick(){const size=starter.length;const a=Array.from({length:size},(_,i)=>i).filter(i=>!day.ids.includes(i));if(!a.length)return 0;return a[Math.floor(Math.random()*a.length)]}
-function select(i){idx=i;friend=false;day.ids.push(i);write('day',day)}
+let includeCustom=!!custom;
+function select(i){idx=i;includeCustom=false;friend=false;day.ids.push(i);write('day',day)}
 if(!friend){if(day.ids.length)idx=day.ids.at(-1);else select(pick())}
-const current=()=>prompts[idx]||starter[0];
+const current=()=>(includeCustom && custom)||prompts[idx]||starter[0];
 function remaining(){return Math.max(0,2-day.ids.length)}
 function refresh(){ $('prompt').textContent=current();$('category').textContent=friend?'A mate challenged you':'Your prompt';$('next').disabled=!remaining();note(remaining()+' new '+(remaining()===1?'prompt':'prompts')+' left today · Retries are free');}
 function reset(){points=[];pointer=null;revealed=false;shareFile=null;ctx.clearRect(0,0,pad.width,pad.height);$('hint').hidden=false;$('share').disabled=true;$('save').classList.add('hidden');refresh()}
@@ -39,7 +44,7 @@ pad.addEventListener('pointerdown',e=>{if(revealed||pointer!==null||e.button>0)r
 pad.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;for(const p of (e.getCoalescedEvents?.()||[e]))points.push(xy(p))});
 pad.addEventListener('pointercancel',e=>{if(e.pointerId===pointer)reset()});
 pad.addEventListener('pointerup',e=>{if(e.pointerId!==pointer)return;points.push(xy(e));pointer=null;revealed=true;paint(ctx,points);$('share').disabled=false;note('That’s your masterpiece. Reckon a mate can beat it?');prepare()});
-function urlFor(){const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('p',String(idx));return u.href}
+function urlFor(){const u=new URL(location.href);u.search='';u.hash='';if(includeCustom){u.hash=new URLSearchParams({prompt:custom}).toString()}else{u.searchParams.set('p',String(idx))};return u.href}
 function writeLine(c,str,max){let n=29;c.font='800 '+n+'px system-ui';while(c.measureText(str).width>max&&n>17)c.font='800 '+(--n)+'px system-ui';c.fillText(str,38,94,max)}
 function prepare(){ const result=document.createElement('canvas');result.width=960;result.height=790; const c=result.getContext('2d');c.fillStyle='#fff9ed';c.fillRect(0,0,960,790);c.fillStyle='#3f2472';c.font='900 42px system-ui';c.fillText('DRAW IT BLIND',38,57);writeLine(c,current(),884);c.save();c.translate(28,111);c.scale(.94,.94);paint(c,points);c.restore();c.fillStyle='#352365';c.fillRect(0,682,960,108);c.fillStyle='#e3ff7a';c.font='800 27px system-ui';c.fillText('Think you can do better?',38,723);c.fillStyle='#fff';c.font='600 22px system-ui';c.fillText(location.hostname==='localhost'?'Draw It Blind':location.hostname,38,758,880);shareURL=urlFor();const marker=shareURL;result.toBlob(blob=>{if(blob&&revealed&&marker===shareURL){shareFile=new File([blob],'draw-it-blind.png',{type:'image/png'});$('save').classList.remove('hidden')}},'image/png')}
 $('share').onclick=async()=>{const link=urlFor(), message='Draw It Blind: '+current()+' — can you beat mine?';try{if(navigator.share){const files=shareFile?[shareFile]:[];await navigator.share(navigator.canShare?.({files})&&files.length?{files,text:message,url:link}:{title:'Draw It Blind',text:message,url:link});return}}catch(e){if(e.name==='AbortError')return}try{await navigator.clipboard.writeText(link);note('Challenge link copied. Save the picture to share it too.')}catch{window.prompt('Copy this challenge link:',link)}};
